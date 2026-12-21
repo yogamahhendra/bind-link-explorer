@@ -1,0 +1,37 @@
+#include <windows.h>
+#include <commctrl.h>
+#include "resource.h"
+
+IDD_MANAGER DIALOGEX 0, 0, 460, 236
+STYLE DS_SHELLFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX
+CAPTION "Manage BindLinks"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    CONTROL         "", IDC_LIST, "SysListView32", LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS | WS_BORDER | WS_TABSTOP, 7, 7, 446, 196
+    PUSHBUTTON      "&Remove", IDC_REMOVE, 7, 211, 70, 16
+    PUSHBUTTON      "Re&create missing", IDC_RECREATE, 82, 211, 84, 16
+    PUSHBUTTON      "Re&fresh", IDC_REFRESH, 171, 211, 70, 16
+    PUSHBUTTON      "Close", IDCANCEL, 383, 211, 70, 16
+END
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION 1,0,0,0
+PRODUCTVERSION 1,0,0,0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "FileDescription", "BindLinkExplorer"
+            VALUE "FileVersion", "1.0.0"
+            VALUE "ProductName", "BindLinkExplorer"
+            VALUE "ProductVersion", "1.0.0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END
