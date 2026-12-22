@@ -1,6 +1,8 @@
 // test_core                 unit tests (no admin)
 // test_core --system        real bind link + HKLM store (must run as SYSTEM: the API refuses admins)
-// test_core --menu <dll>    shell extension menu items (Remove item checked only when elevated)
+// test_core --menu <dll>    shell extension in-process: menu items, copy hook, overlay (link cases only when elevated)
+// test_core --fileop <dir>  Explorer-style recycle/delete/rename via IFileOperation must all be refused
+//                           (uses the registered copy hook, so the current build must be installed)
 #include "core.h"
 #include <shlobj.h>
 #include <wrl/client.h>
@@ -122,7 +124,8 @@ static std::vector<std::wstring> Items(GetClassFn getClass, const std::vector<st
         CoTaskMemFree(pidl);
     } else {
         std::vector<PIDLIST_ABSOLUTE> pidls(sel.size());
-        for (size_t i = 0; i < sel.size(); ++i) SHParseDisplayName(sel[i].c_str(), nullptr, &pidls[i], 0, nullptr);
+        for (size_t i = 0; i < sel.size(); ++i)  // a broken link cannot be parsed; Explorer still lists it
+            if (FAILED(SHParseDisplayName(sel[i].c_str(), nullptr, &pidls[i], 0, nullptr))) pidls[i] = SHSimpleIDListFromPath(sel[i].c_str());
         ComPtr<IShellItemArray> arr;
         ComPtr<IDataObject> data;
         SHCreateShellItemArrayFromIDLists((UINT)pidls.size(), (PCIDLIST_ABSOLUTE_ARRAY)pidls.data(), &arr);
@@ -169,13 +172,66 @@ static void MenuTests(const std::wstring& tmp, const wchar_t* dll) {
     CHECK(Items(getClass, { a, b }, nullptr).empty());  // multi-select
     CHECK(Items(getClass, { file }, nullptr).empty());  // a file
 
+    ComPtr<IClassFactory> cf;
+    ComPtr<ICopyHookW> hook;
+    ComPtr<IShellIconOverlayIdentifier> overlay;
+    getClass(kClsid, IID_PPV_ARGS(&cf));
+    CHECK(cf && SUCCEEDED(cf->CreateInstance(nullptr, IID_IShellCopyHookW, (void**)hook.GetAddressOf())));
+    CHECK(cf && SUCCEEDED(cf->CreateInstance(nullptr, IID_IShellIconOverlayIdentifier, (void**)overlay.GetAddressOf())));
+    if (!hook || !overlay) return;
+    auto Hook = [&](UINT func, const std::wstring& p) { return hook->CopyCallback(nullptr, func, FOF_NOERRORUI, p.c_str(), FILE_ATTRIBUTE_DIRECTORY, nullptr, 0); };
+    wchar_t icon[MAX_PATH] = {};
+    int index = -1;
+    DWORD flags = 0;
+    CHECK(SUCCEEDED(overlay->GetOverlayInfo(icon, MAX_PATH, &index, &flags)) && index == 0 && (flags & ISIOI_ICONFILE));
+    CHECK(ExtractIconExW(icon, -1, nullptr, nullptr, 0) >= 1);  // the DLL carries the overlay icon
+    CHECK(Hook(FO_DELETE, b) == IDYES);                         // not a link: Explorer goes ahead
+    CHECK(overlay->IsMemberOf(b.c_str(), FILE_ATTRIBUTE_DIRECTORY) == S_FALSE);
+
     if (bl::SaveLink({ b, a }) == ERROR_SUCCESS) {
         CHECK(Has(Items(getClass, { b }, nullptr), L"Remove BindLink"));
+        CHECK(overlay->IsMemberOf(b.c_str(), FILE_ATTRIBUTE_DIRECTORY) == S_OK);
+        CHECK(overlay->IsMemberOf(a.c_str(), FILE_ATTRIBUTE_DIRECTORY) == S_FALSE);
+        CHECK(Hook(FO_DELETE, b) == IDNO);
+        CHECK(Hook(FO_MOVE, b) == IDNO);
+        CHECK(Hook(FO_RENAME, b) == IDNO);
+        CHECK(Hook(FO_DELETE, tmp) == IDNO);        // a folder that holds a link
+        CHECK(Hook(FO_COPY, b) == IDYES);           // copying out only reads
+        CHECK(Hook(FO_DELETE, a) == IDYES);         // the source itself is the user's to delete
+        CHECK(Hook(FO_DELETE, b + L"x") == IDYES);  // name prefix is not containment
         bl::DeleteLink(b);
+        std::wstring broken = tmp + L"\\Broken";  // stored, but its path no longer opens (source deleted)
+        if (bl::SaveLink({ broken, a }) == ERROR_SUCCESS) {
+            v = Items(getClass, { broken }, nullptr);
+            CHECK(Has(v, L"Remove BindLink") && !Has(v, L"Pick Bind Source"));
+            bl::DeleteLink(broken);
+        }
     } else {
-        wprintf(L"SKIP Remove BindLink item (needs admin)\n");
+        wprintf(L"SKIP link cases: Remove BindLink item, copy hook, overlay (needs admin)\n");
     }
     bl::SetPicked(saved);
+}
+
+// Explorer's own delete path: every attempt on dir must be refused and dir must survive.
+static void FileOpTests(const std::wstring& dir) {
+    struct { const wchar_t* name; DWORD flags; bool rename; } ops[] = {
+        { L"recycle", FOF_ALLOWUNDO, false }, { L"delete", 0, false }, { L"rename", 0, true } };
+    for (auto& op : ops) {
+        ComPtr<IFileOperation> fo;
+        ComPtr<IShellItem> item;
+        BOOL aborted = FALSE;
+        CHECK(SUCCEEDED(CoCreateInstance(CLSID_FileOperation, nullptr, CLSCTX_ALL, IID_PPV_ARGS(&fo))));
+        CHECK(SUCCEEDED(SHCreateItemFromParsingName(dir.c_str(), nullptr, IID_PPV_ARGS(&item))));
+        if (!fo || !item) return;
+        fo->SetOperationFlags(op.flags | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT);
+        if (op.rename) fo->RenameItem(item.Get(), L"bl_renamed", nullptr);
+        else fo->DeleteItem(item.Get(), nullptr);
+        HRESULT hr = fo->PerformOperations();
+        fo->GetAnyOperationsAborted(&aborted);
+        bool kept = bl::IsDir(dir);
+        wprintf(L"%s -> 0x%08X aborted=%d kept=%d\n", op.name, (unsigned)hr, aborted, kept);
+        CHECK(kept);
+    }
 }
 
 int wmain(int argc, wchar_t** argv) {
@@ -188,6 +244,7 @@ int wmain(int argc, wchar_t** argv) {
 
     if (mode == L"--system") SystemTests(tmp);
     else if (mode == L"--menu" && argc == 3) MenuTests(tmp, argv[2]);
+    else if (mode == L"--fileop" && argc == 3) FileOpTests(bl::FullPath(argv[2]));
     else UnitTests(tmp);
 
     std::error_code ec;

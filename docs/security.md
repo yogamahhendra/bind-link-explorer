@@ -31,7 +31,8 @@ It never calls the Bind Link API itself.
 - **Remove** only calls `RemoveBindLink`. It never deletes files.
 - **Drop As** refuses to create a link where anything already exists, so existing content is never hidden.
 - **Uninstall** removes every link but leaves all source folders.
-- **Risk outside the app's control:** deleting a link folder with Explorer's Delete deletes the source content. This is how bind links work in Windows (see [Limitations](limitations.md)).
+- **Explorer delete guard:** a copy hook refuses Explorer's delete, Recycle Bin, move and rename of a link or of a folder that contains one.
+- **Risk outside the app's control:** deletes that do not go through the shell (command line, scripts, other programs) still reach the source content. This is how bind links work in Windows (see [Limitations](limitations.md)).
 
 ## 5. Reporting
 

@@ -4,10 +4,12 @@
 
 ```text
 ┌───────────────────────── explorer.exe (user, unelevated) ─────────────────────────┐
-│  BindLinkShell.dll  (IShellExtInit + IContextMenu)                                  │
+│  BindLinkShell.dll  (IContextMenu + ICopyHookW + IShellIconOverlayIdentifier)       │
 │   • Pick Bind Source  → HKCU\Software\BindLinkExplorer\PickedSource                 │
 │   • Drop As → BindLink → validate, then ShellExecute "runas"  ─────────┐            │
 │   • Remove BindLink    → ShellExecute "runas"                ─────────┤            │
+│   • Copy hook: refuses delete/move/rename of a link or a folder holding one         │
+│   • Overlay: chain badge on every stored link                                       │
 └────────────────────────────────────────────────────────────────────────┼────────────┘
                                                                          │ UAC prompt
 ┌──────────────── BindLinkExplorer.exe create/remove (Administrator) ────▼────────────┐
@@ -26,7 +28,7 @@ Boot:  Task "BindLinkExplorer Restore" (SYSTEM, boot trigger) → BindLinkExplor
 | File | Responsibility |
 |---|---|
 | `src/core.h`, `src/core.cpp` | Paths, validation, Bind Link API (loaded at runtime), registry store, picked source |
-| `src/shellext.cpp`, `src/shellext.def` | Explorer context menu, COM class factory, self-registration |
+| `src/shellext.cpp`, `src/shellext.def`, `src/shellext.rc`, `src/overlay.ico` | Explorer context menu, copy hook, icon overlay, COM class factory, self-registration |
 | `src/main.cpp` | Command verbs and the Manage BindLinks window |
 | `src/task.h`, `src/task.cpp` | Task Scheduler COM: boot restore task and one-shot SYSTEM tasks |
 | `src/app.rc`, `src/resource.h`, `src/app.manifest` | Dialog resource, version info, manifest (common controls v6, PerMonitorV2, long paths) |
@@ -63,6 +65,10 @@ Setting the environment variable `BL_NO_UI=1` sends error messages to `stderr` i
 | `HKLM\Software\Classes\CLSID\{6F1C2B7E-4E5A-4C1B-9B7D-2A6E5C3F8D41}` | COM registration of `BindLinkShell.dll` | `DllRegisterServer` |
 | `HKLM\Software\Classes\Directory\shellex\ContextMenuHandlers\BindLinkExplorer` | Menu on folders | `DllRegisterServer` |
 | `HKLM\Software\Classes\Directory\Background\shellex\ContextMenuHandlers\BindLinkExplorer` | Menu on folder backgrounds | `DllRegisterServer` |
+| `HKLM\Software\Classes\Directory\shellex\CopyHookHandlers\BindLinkExplorer` | Delete/move/rename guard | `DllRegisterServer` |
+| `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\ShellIconOverlayIdentifiers\BindLinkExplorer` | Link icon overlay | `DllRegisterServer` |
+
+One COM object (one CLSID) implements the menu, the copy hook and the overlay; each handler key points to the same CLSID.
 
 The HKLM store is writable only by administrators and SYSTEM. The boot task only acts on what is in that store.
 
@@ -93,6 +99,7 @@ A user-triggerable SYSTEM task without UAC was rejected: any process running as 
 | Lifetime | Until removed or until shutdown |
 | Nesting | Allowed; restore creates parents first, removal goes deepest first |
 | Observed errors | Duplicate link: `0x80070057`. Removing something that is not a link: `0x80070490` (treated as "already gone") |
+| Source deleted while linked | The link still shows in its parent but cannot be opened, and `RemoveBindLink` did not return (observed: SYSTEM process still waiting after 5+ minutes). `remove` gives up after 60 s, forgets the entry and says the folder goes away at the next restart |
 
 ## 6. Shell extension rules
 
@@ -101,6 +108,7 @@ A user-triggerable SYSTEM task without UAC was rejected: any process running as 
 | One folder, nothing picked | Pick Bind Source |
 | One folder, source picked | Pick Bind Source, Drop As ▸ BindLink |
 | A folder that is a stored link | … plus Remove BindLink |
+| A stored link whose source was deleted (listed but cannot be opened) | Remove BindLink only |
 | Empty area inside a folder, source picked | Drop As ▸ BindLink |
 | Several items, a file, or a non-file-system item | Nothing |
 
@@ -111,6 +119,16 @@ A user-triggerable SYSTEM task without UAC was rejected: any process running as 
 - something with that name already exists in the target (existing content is never shadowed);
 - the link would be inside its own source;
 - a link is already stored at that path.
+
+### Copy hook
+
+Explorer calls `ICopyHookW::CopyCallback` before it deletes (including to the Recycle Bin), moves or renames a folder. BindLinkExplorer answers `IDNO` when the folder is a stored link or contains one, and `IDYES` otherwise; copying is always allowed. A message explains why, unless the caller passed `FOF_NOERRORUI` (or `BL_NO_UI=1` is set). Only callers that go through the shell's file operations (Explorer, `IFileOperation`, `SHFileOperation`) are covered.
+
+### Icon overlay
+
+`IsMemberOf` returns `S_OK` for stored links: one registry lookup per item. The key name has no leading space, so it sorts after OneDrive's `" OneDrive1…7"` entries. Windows uses only the first ~15 overlay identifiers in name order (about 11 for third parties), so other overlays later in the list may be hidden.
+
+Explorer reads both handlers when it starts: they take effect after sign-out or restart.
 
 On Windows 11, classic shell extensions appear under **Show more options**. Putting items in the new top-level menu requires a signed MSIX sparse package, which is out of scope.
 

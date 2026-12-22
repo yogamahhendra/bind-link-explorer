@@ -5,6 +5,7 @@
 - On Windows 11, open **Show more options** (or press Shift+F10). The items are not in the compact menu.
 - **Drop As** appears only after **Pick Bind Source**.
 - **Remove BindLink** appears only on folders created by BindLinkExplorer.
+- After installing or upgrading, sign out and back in: Explorer loads the extension's new parts only when it starts.
 - Nothing appears when several items or a file are selected.
 - Check that the handler is registered:
 
@@ -48,9 +49,28 @@ The link is stored but not present, usually because the source was not available
 2. If it is missing, reinstall, or run `"C:\Program Files\BindLinkExplorer\BindLinkExplorer.exe" install` from an elevated prompt.
 3. Use **Recreate missing** to restore them now.
 
+## Explorer says a folder "is a BindLink" and will not delete it
+
+This is the delete guard. Use **Remove BindLink** on the link (or **Manage BindLinks → Remove**), then delete the folder if you still want to. If the message says the folder *contains* a BindLink, remove that link first.
+
+## A link folder is listed but cannot be opened
+
+Its source folder was deleted or renamed while the link existed. Right-click it → **Remove BindLink** (or **Manage BindLinks → Remove**). If Windows does not respond, BindLinkExplorer removes it from the list and tells you so; the folder disappears at the next restart.
+
+## The chain badge is missing
+
+- Sign out and back in after installing.
+- Windows shows only about 11 third-party overlays. List them in name order:
+
+  ```powershell
+  (Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\ShellIconOverlayIdentifiers').PSChildName
+  ```
+
+  If `BindLinkExplorer` is far down the list, another program's overlays take the slots.
+
 ## A file disappeared from the source folder
 
-A delete inside a link folder, or a delete of the link folder itself, acts on the source. Check the Recycle Bin and your backups. See [Limitations](limitations.md#1-inherent-to-windows-bind-links).
+A delete inside a link folder, or a delete of the link folder by a tool other than Explorer, acts on the source. Check the Recycle Bin and your backups. See [Limitations](limitations.md#1-inherent-to-windows-bind-links).
 
 ## The installer cannot replace files
 

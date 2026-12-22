@@ -7,7 +7,7 @@
 
 ## 2. Installing
 
-1. Run `BindLinkExplorer-Setup-1.0.0.exe` and approve the UAC prompt.
+1. Run `BindLinkExplorer-Setup-1.1.0.exe` and approve the UAC prompt.
 2. Follow the wizard.
 
 The installer:
@@ -17,10 +17,12 @@ The installer:
 - creates the boot task `BindLinkExplorer Restore`;
 - adds **Manage BindLinks** to the Start menu.
 
+Sign out and back in (or restart Windows) once after installing or upgrading. Explorer loads the link icon and the delete protection only when it starts.
+
 Silent install for deployment:
 
 ```powershell
-BindLinkExplorer-Setup-1.0.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+BindLinkExplorer-Setup-1.1.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
 ```
 
 ## 3. Creating a bind link
@@ -35,9 +37,11 @@ On Windows 11, the items are under **Show more options**, or press **Shift+F10**
 
 The link is **read-write**: anything created, changed or deleted inside it happens in the source folder.
 
+BindLink folders show a small blue chain badge on their icon.
+
 ## 4. Removing a bind link
 
-> **Never delete a bind link folder with Delete or Shift+Delete.** Explorer sees an ordinary folder and deletes the files inside it, and those deletes reach the **source folder**.
+> **A delete through a bind link reaches the source folder.** Explorer therefore refuses Delete, Shift+Delete, moving and renaming of a BindLink, and of any folder that contains one, and tells you to use Remove BindLink. Command-line tools (`rmdir /s`, `Remove-Item -Recurse`, `git clean`, backup or sync tools) are **not** blocked: never point them at a link folder.
 
 Remove a link safely in one of two ways:
 
@@ -45,6 +49,10 @@ Remove a link safely in one of two ways:
 - Start → **Manage BindLinks** → select the row → **Remove** → approve UAC.
 
 Only the link is removed. The source folder and its files stay as they are.
+
+### If the source folder was deleted first
+
+Remove the link **before** deleting or renaming its source. If the source is deleted while the link exists, the link folder still shows in Explorer but cannot be opened, and Windows may never finish removing it. **Remove BindLink** still takes it off the list; the folder itself disappears at the next restart.
 
 ## 5. Manage BindLinks
 

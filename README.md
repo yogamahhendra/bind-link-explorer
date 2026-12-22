@@ -4,7 +4,7 @@ Create and manage **Windows bind links** from the Explorer context menu, the way
 
 ![Platform](https://img.shields.io/badge/platform-Windows%2011%2024H2%2B%20x64-0078D6)
 ![Language](https://img.shields.io/badge/language-C%2B%2B20-00599C)
-![Version](https://img.shields.io/badge/version-1.0.0-informational)
+![Version](https://img.shields.io/badge/version-1.1.0-informational)
 
 ---
 
@@ -27,6 +27,8 @@ C:\ClaudeWorkspace\
 | **Pick Bind Source** | Right-click a folder to choose it as the source |
 | **Drop As → BindLink** | Right-click a folder, or the empty area inside one, to create the link there |
 | **Remove BindLink** | Remove a link; the source folder is untouched |
+| **Delete protection** | Explorer refuses to delete, move or rename a BindLink (or a folder that holds one), because that would act on the source files |
+| **Link icon** | BindLink folders carry a small blue chain badge in Explorer |
 | **Manage BindLinks** | List every link with its status; remove or recreate them |
 | **Survives restarts** | A boot task re-creates links, since Windows drops them at shutdown |
 | **Native and small** | C++, Win32 and COM; no .NET, Electron or redistributable runtime |
@@ -41,11 +43,13 @@ C:\ClaudeWorkspace\
 
 ## Installation
 
-Run `BindLinkExplorer-Setup-1.0.0.exe` and approve the UAC prompt. For unattended deployment:
+Run `BindLinkExplorer-Setup-1.1.0.exe` and approve the UAC prompt. For unattended deployment:
 
 ```powershell
-BindLinkExplorer-Setup-1.0.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+BindLinkExplorer-Setup-1.1.0.exe /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
 ```
+
+Sign out and back in (or restart Windows) after installing: Explorer loads the link icon and the delete protection only when it starts.
 
 ## Quick start
 
@@ -57,7 +61,7 @@ On Windows 11 the items are under **Show more options** (Shift+F10).
 4. To undo, right-click `C:\ClaudeWorkspace\Projects` → **Remove BindLink**.
 
 > [!WARNING]
-> **Do not delete a bind link folder with Delete or Shift+Delete.** Windows applies the delete to the **source folder**. Always use **Remove BindLink** or **Manage BindLinks → Remove**.
+> **Remove a bind link only with Remove BindLink or Manage BindLinks → Remove.** A delete through a bind link reaches the **source folder**. Explorer's Delete, Shift+Delete, move and rename are refused on BindLinks, but command-line tools (`rmdir /s`, `Remove-Item -Recurse`, `git clean`) are not blocked.
 
 See the [User Guide](docs/user-guide.md) for details.
 
@@ -127,7 +131,9 @@ BindLinkExplorer/
 ## Known limitations
 
 - Links are read-write only. Read-only and merged links are not exposed yet.
-- Deleting a link folder through Explorer deletes the source content.
+- Explorer is protected against deleting a link; command-line and other non-Explorer deletes still reach the source content.
+- Deleting the **source** folder while its link exists leaves the link stuck until the next restart.
+- Windows shows at most about 11 third-party overlay icons; with many installed (OneDrive, TortoiseGit, …) one may be hidden.
 - Menu items are under **Show more options** on Windows 11.
 - Network sources usually cannot be restored at boot; use **Recreate missing**.
 - Compatibility with Claude Desktop Cowork (virtiofs) has not been tested yet.

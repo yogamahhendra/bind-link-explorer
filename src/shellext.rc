@@ -1,0 +1,2 @@
+// Overlay icon for BindLinks (index 0 is what GetOverlayInfo returns).
+1 ICON "overlay.ico"

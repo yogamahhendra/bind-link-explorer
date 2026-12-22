@@ -1,5 +1,5 @@
 ; Build: ISCC installer\BindLinkExplorer.iss   (after: cmake --build build --config Release)
-#define AppVer "1.0.0"
+#define AppVer "1.1.0"
 #define Bin "..\build\Release"
 
 [Setup]
@@ -22,6 +22,10 @@ UninstallDisplayIcon={app}\BindLinkExplorer.exe
 ; Close an open Manage BindLinks window, but never Explorer (the DLL is replaced at restart instead).
 CloseApplications=yes
 CloseApplicationsFilter=*.exe
+
+[Messages]
+; Explorer loads icon overlays and copy hooks only when it starts.
+FinishedLabel=Setup has finished installing [name].%n%nSign out and back in (or restart Windows) so Explorer shows the BindLink icon and protects BindLink folders from being deleted.
 
 [Files]
 ; No uninsrestartdelete: a reinstall before reboot would lose the new exe. `uninstall` closes open windows instead.

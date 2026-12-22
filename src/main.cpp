@@ -73,6 +73,10 @@ static int CmdRemove(const std::wstring& linkIn) {
         return Fail(L"Could not remove the BindLink\n" + link + L"\n\n" + bl::ErrorText(hr));
     bl::DeleteLink(link);
     SHChangeNotify(SHCNE_RMDIR, SHCNF_PATHW | SHCNF_FLUSH, link.c_str(), nullptr);
+    // Seen when the source was deleted while linked: RemoveBindLink did not return. Bind links end at shutdown.
+    if (hr == HRESULT_FROM_WIN32(ERROR_TIMEOUT))
+        return Fail(L"Windows did not finish removing the BindLink\n" + link +
+                    L"\n\nIt has been removed from the list and will be gone after the next restart.");
     return 0;
 }
 

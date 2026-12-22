@@ -19,6 +19,14 @@ function Check([string]$what, [bool]$ok) { if ($ok) { "PASS $what" } else { "FAI
 function Stored { $k = Get-Item $store -ErrorAction SilentlyContinue; [bool]($k -and $null -ne $k.GetValue($link)) }
 function SrcOk { (Get-Content -LiteralPath (Join-Path $src 'a.txt')) -eq 'hello' }
 
+# The run ends with `uninstall`, which removes every stored link: never run it on a machine in use.
+$existing = Get-Item $store -ErrorAction SilentlyContinue
+if ($existing -and $existing.ValueCount -gt 0) {
+    "ABORT: BindLinks exist on this machine and the uninstall step would remove them:"
+    $existing.GetValueNames()
+    exit 1
+}
+
 # test_core --system must run as SYSTEM: a throwaway task, output captured to a log.
 $sysLog = Join-Path $env:TEMP 'bl_test_system.log'
 Remove-Item $sysLog -ErrorAction SilentlyContinue
@@ -37,6 +45,16 @@ Check 'create'                 ((Run "create `"$src`" `"$link`"") -eq 0)
 Check 'read through link'      ((Get-Content -LiteralPath (Join-Path $link 'a.txt')) -eq 'hello')
 Check 'remembered'             (Stored)
 Check 'second create refused'  ((Run "create `"$src`" `"$link`"") -eq 1)
+
+# Explorer's delete/move/rename path goes through the registered copy hook (the installed DLL).
+$hook = Test-Path 'HKLM:\SOFTWARE\Classes\Directory\shellex\CopyHookHandlers\BindLinkExplorer'
+Check 'copy hook registered (install the current build first)' $hook
+if ($hook) {   # without the hook these attempts would really delete the test source
+    & $test --fileop $link; Check 'Explorer recycle/delete/rename of the link refused' ($LASTEXITCODE -eq 0)
+    & $test --fileop $tgt;  Check 'Explorer delete of a folder holding a link refused' ($LASTEXITCODE -eq 0)
+}
+Check 'source intact after delete attempts' (SrcOk)
+Check 'link works after delete attempts' ((Get-Content -LiteralPath (Join-Path $link 'a.txt')) -eq 'hello')
 
 Check 'raw remove (as SYSTEM)' ((Run "sys-remove `"$link`"") -eq 0)
 Check 'link gone after raw remove' (-not (Test-Path -LiteralPath $link))

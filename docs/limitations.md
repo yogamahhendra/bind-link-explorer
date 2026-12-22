@@ -4,8 +4,9 @@
 
 | Limitation | Impact | Mitigation |
 |---|---|---|
-| Deleting through a link deletes the source | Delete or Shift+Delete on a link folder in Explorer removes the source files | Always use **Remove BindLink** or **Manage BindLinks → Remove** |
-| Links are not marked as links | No arrow overlay or link attribute; Explorer, `dir`, robocopy and Git treat them as ordinary folders | The **Remove BindLink** item and **Manage BindLinks** show which folders are links |
+| Deleting through a link deletes the source | Any recursive delete of a link folder removes the source files | Explorer refuses it (copy hook). Command-line tools, scripts and other programs are **not** blocked |
+| Links have no link attribute | `dir`, robocopy, Git and backup tools treat them as ordinary folders | Explorer shows a chain badge; **Manage BindLinks** lists them |
+| Deleting the source while linked | The link stays listed but cannot be opened; `RemoveBindLink` does not return | Remove the link first. If it happened, **Remove BindLink** forgets it and a restart clears it |
 | Not persistent | Every link disappears at shutdown | Boot task re-creates them; **Recreate missing** for any left Inactive |
 | Requires SYSTEM | Every operation needs UAC plus a SYSTEM task | Handled automatically |
 | Windows 11 24H2+ only | Not available on Windows 10 or older Windows 11 | Installer refuses older builds |
@@ -26,6 +27,7 @@
 | Network sources at boot | SYSTEM usually cannot reach shares before sign-in; use **Recreate missing** |
 | Paths longer than `MAX_PATH` in Explorer | The exe is long-path aware; Explorer's shell extension follows Explorer's limits |
 | Localization | English UI only |
+| Overlay slots | Windows shows about 11 third-party overlays; the BindLink badge sorts after OneDrive's, so overlays named later (for example Link Shell Extension's symbolic link arrow) can be hidden |
 
 ## 3. Not yet verified
 
@@ -33,4 +35,5 @@
 |---|---|
 | Restore after a real restart | Boot task registration and the `restore` verb as SYSTEM are tested; a full reboot cycle has not been run in the test suite |
 | Claude Desktop Cowork / virtiofs | The motivating use case; not yet tested |
-| Delete to Recycle Bin on a link | Behaviour not measured; treat it as unsafe |
+| Recycle Bin on a link | Refused by the copy hook (tested through `IFileOperation`); what Windows would do without the hook was not measured |
+| Pressing Delete in Explorer by hand | The copy hook is tested through `IFileOperation`, the API Explorer uses; a manual key press was not automated |
